@@ -1,0 +1,32 @@
+Powershell check:
+ssh -p 65222 root@VPSIPHERE
+
+Backup Hardcoded SSH:
+SSH REACHABLE: ssh -p 65222 root@10.255.252.1
+SSH REACHABLE: ssh -p 65222 root@10.255.250.1
+SSH REACHABLE: ssh -p 65222 root@10.255.255.1
+SSH REACHABLE: ssh -p 65222 root@10.255.254.1
+SSH REACHABLE: ssh -p 65222 root@10.255.247.1
+
+Fixing ssh port to 65222:
+rm -f fix-ssh.sh
+cat > fix-ssh.sh << 'EOF'
+#!/usr/bin/env bash
+set -u
+
+systemctl disable --now ssh.socket 2>/dev/null || true
+sed -i -E 's/^#?[[:space:]]*Port[[:space:]]+.*/Port 65222/' /etc/ssh/sshd_config
+grep -qE '^[[:space:]]*Port[[:space:]]+65222' /etc/ssh/sshd_config || sed -i '1i Port 65222' /etc/ssh/sshd_config
+
+if sshd -t; then
+    systemctl enable --now ssh.service
+    systemctl restart ssh.service
+    command -v fail2ban-client >/dev/null && fail2ban-client unban --all 2>/dev/null || true
+    echo "=== SSH LISTEN CHECK ==="
+    ss -tulnp | grep sshd
+else
+    echo "ERROR: sshd_config syntax check failed!"
+fi
+EOF
+bash fix-ssh.sh
+
