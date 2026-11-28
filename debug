@@ -1,0 +1,71 @@
+rm -f verify-omr.sh
+cat > verify-omr.sh << 'EOF'
+#!/usr/bin/env bash
+set -u
+
+echo "=== 1. TUN & PPP DEVICE NODES ==="
+ls -l /dev/net/tun /dev/ppp 2>&1
+
+echo "=== 2. REAL TUNNEL CREATION TEST (OPEN + IOCTL + IP UP) ==="
+python3 - << 'PYEOF'
+import os, fcntl, struct
+
+for path in ["/dev/net/tun", "/dev/ppp"]:
+    try:
+        fd = os.open(path, os.O_RDWR)
+        os.close(fd)
+        print(f"OPEN {path} = OK")
+    except Exception as e:
+        print(f"OPEN {path} = FAIL ({e})")
+
+# Real TUNSETIFF ioctl test (exact syscall OpenVPN/Glorytun/MLVPN/MQVPN use)
+try:
+    TUNSETIFF = 0x400454ca
+    IFF_TUN = 0x0001
+    IFF_NO_PI = 0x1000
+    fd = os.open("/dev/net/tun", os.O_RDWR)
+    ifr = struct.pack("16sH", b"omr_tuntest", IFF_TUN | IFF_NO_PI)
+    res = fcntl.ioctl(fd, TUNSETIFF, ifr)
+    ifname = res[:16].split(b"\x00", 1)[0].decode()
+    print(f"TUN_IOCTL_CREATE = OK (interface={ifname})")
+    os.close(fd)
+except Exception as e:
+    print(f"TUN_IOCTL_CREATE = FAIL ({e})")
+PYEOF
+
+ip tuntap del dev omr_ip_tun mode tun 2>/dev/null || true
+if ip tuntap add dev omr_ip_tun mode tun 2>&1 && ip addr add 10.255.254.1/30 dev omr_ip_tun 2>&1 && ip link set omr_ip_tun up 2>&1; then
+    echo "IP_TUNTAP_UP = OK"
+    ip -brief addr show omr_ip_tun
+else
+    echo "IP_TUNTAP_UP = FAIL"
+fi
+ip tuntap del dev omr_ip_tun mode tun 2>/dev/null || true
+
+echo "=== 3. CHECK TCP_BBR & SOCKET BUFFER CAP ==="
+sysctl net.ipv4.tcp_available_congestion_control net.ipv4.tcp_congestion_control 2>&1
+if sysctl -w net.ipv4.tcp_congestion_control=bbr 2>&1; then
+    echo "BBR_ENABLE = OK"
+else
+    echo "BBR_ENABLE = NOT_LOADED_ON_HOST"
+fi
+
+python3 - << 'PYEOF'
+import socket
+s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+s.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16777216)
+r = s.getsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF)
+print(f"UDP_BUF_CAP = {r} (~{r//2//1024}KB rmem_max)")
+s.close()
+PYEOF
+
+echo "=== 4. POST-REBOOT SANITY CHECK (MPTCP, NFTABLES, WIREGUARD, FQ) ==="
+sysctl net.mptcp.enabled net.ipv4.ip_forward 2>&1
+nft add table inet omr_chk 2>&1 && { nft delete table inet omr_chk; echo "NFT_WRITE = OK"; } || echo "NFT_WRITE = FAIL"
+ip link add wg_chk type wireguard 2>&1 && { ip link del wg_chk; echo "WIREGUARD = OK"; } || echo "WIREGUARD = FAIL"
+for dev in eth1 eth0; do
+    tc qdisc replace dev "$dev" root fq 2>&1 && echo "FQ_$dev = OK" || echo "FQ_$dev = FAIL"
+done
+echo "=== VERIFY DONE ==="
+EOF
+bash verify-omr.sh
