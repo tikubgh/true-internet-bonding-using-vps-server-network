@@ -1,14 +1,14 @@
-Powershell check:
+## Powershell check:
 ssh -p 65222 root@VPSIPHERE
 
-Backup Hardcoded SSH:
+## Backup Hardcoded SSH:
 SSH REACHABLE: ssh -p 65222 root@10.255.252.1
 SSH REACHABLE: ssh -p 65222 root@10.255.250.1
 SSH REACHABLE: ssh -p 65222 root@10.255.255.1
 SSH REACHABLE: ssh -p 65222 root@10.255.254.1
 SSH REACHABLE: ssh -p 65222 root@10.255.247.1
 
-Fixing ssh port to 65222:
+## Fixing ssh port to 65222:
 rm -f fix-ssh.sh
 cat > fix-ssh.sh << 'EOF'
 #!/usr/bin/env bash
@@ -29,4 +29,13 @@ else
 fi
 EOF
 bash fix-ssh.sh
+
+
+## Debian 12 Repository fix:
+cp /etc/apt/sources.list /etc/apt/sources.list.bak 2>/dev/null || true && rm -f /etc/apt/sources.list.d/*ubuntu* 2>/dev/null || true && sed -i '/ubuntu\.com/d' /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true && cat > /etc/apt/sources.list << 'EOF'
+deb http://deb.debian.org/debian bookworm main contrib non-free non-free-firmware
+deb http://deb.debian.org/debian bookworm-updates main contrib non-free non-free-firmware
+deb http://security.debian.org/debian-security bookworm-security main contrib non-free non-free-firmware
+EOF
+apt-get update
 
