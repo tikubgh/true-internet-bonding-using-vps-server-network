@@ -9,6 +9,10 @@ printf 'table inet omr_custom_allow {\n  chain input {\n    type filter hook inp
 Checking firewall:
 nft list table inet omr_custom_allow && systemctl is-enabled omr-open-ports.service
 
+Important ports:
+5201 (TCP/UDP) • 8388 (TCP/UDP) • 65001 (TCP/UDP) • 65101 (TCP) • 65201 (UDP) • 65222 (TCP/UDP) • 65280 (TCP/UDP) • 65301 (TCP) • 65311 (UDP) • 65400 (TCP/UDP) • 65401 (TCP) • 65443 (UDP) • 65500 (TCP)
+
+
 2. Install by github: Debian 13, Kernal 6.18, 6.12
 sudo apt update && wget https://raw.githubusercontent.com/Ysurac/openmptcprouter-vps/refs/heads/develop/debian9-x86_64.sh && chmod +x debian9-x86_64.sh && KERNEL="6.18" sudo ./debian9-x86_64.sh
 
